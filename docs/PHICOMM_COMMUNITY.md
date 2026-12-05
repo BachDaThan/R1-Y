@@ -51,3 +51,19 @@ trên cùng phần cứng:
 - `tools/r1y.py adb_install()` — push + `pm install` **chạy nền**, đọc file kết quả.
 - `hide_unisound()` trong bước cài.
 - `AudioFallback.deviceSupportsOpus()` — không chọn Opus khi máy không có bộ giải mã.
+
+## App "Loa R1 Smart Control" (vn.r1.smartcontrol 2.0.0) — mổ ra để học
+
+Người dùng gửi một APK của cộng đồng (đổi đuôi thành `.txt`). Kết quả đọc:
+
+| Thứ tìm thấy | Giá trị cho R1-Y |
+|---|---|
+| Đọc `/proc/meminfo`, `/proc/stat` bằng app thường | ROM **cho phép** → R1-Y làm theo (`util/SystemStats`) |
+| `SpeakerDiscovery`: quét LAN, thử `ws://IP:8080` & `:8082`, HTTPS `r1.local:8081` | Xác nhận **cổng dịch vụ của loa**: 8080/8082 (WS), 8081 (giao diện cũ của bộ cài) |
+| Lệnh WS: `play_song`, `set_vol`, `search_songs`, `playback_state`, `set_eq_*`, `set_bass_*`, `set_loudness_*`, `set_light_*`, `wake_word_set_*`, `stereo_*`, `chat_send_text`, `myshell` | Bộ lệnh đầy đủ của nền tảng loa — dùng khi R1-Y cần điều khiển phần cứng (EQ, bass, LED, wake word) thay vì tự làm |
+| `stop adbd&&start adbd&&adb reboot`, `Set_DLNA_Open`, `Set_AirPlay_Open` | Có đường bật/tắt DLNA & AirPlay qua shell — hướng dự phòng nếu phát trực tiếp vẫn im |
+| `app.playMusicInput()` (qua `myshell`) | Đường **đẩy URL nhạc vào trình phát gốc** — hướng cuối nếu AudioTrack vẫn không ra tiếng |
+
+R1-Y **không** dùng lại mã của app đó (không có mã nguồn, khác chữ ký/ID); chỉ áp
+dụng kết luận kỹ thuật. App đó cũng **không chạy được trên Android 5.1** (minSdk 24)
+nên không thể cài lên loa — chỉ dùng để tham khảo giao thức.
