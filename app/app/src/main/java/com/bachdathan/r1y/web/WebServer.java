@@ -141,6 +141,8 @@ public class WebServer extends NanoHTTPD {
                 return handleVoice(session);
             } else if ("/api/assistant".equals(path)) {
                 return handleAssistant("POST".equals(method));
+            } else if ("/api/system".equals(path)) {
+                return handleSystem(session, method);
             } else if ("/pairing-code".equals(path)) {
                 return handlePairing();
             }
@@ -1080,6 +1082,18 @@ public class WebServer extends NanoHTTPD {
         return json(200, o.toString());
     }
 
+    /**
+     * GET  /api/system            -> RAM, CPU, tiến trình Phicomm còn giữ loa
+     * POST /api/system?action=free -> bảo hệ thống dừng các tiến trình đó
+     */
+    private Response handleSystem(IHTTPSession session, String method) {
+        String action = param(session, "action");
+        if ("POST".equals(method) && "free".equals(action)) {
+            return json(200, com.bachdathan.r1y.util.SystemStats.freeSpeaker(context).toString());
+        }
+        return json(200, com.bachdathan.r1y.util.SystemStats.snapshot(context).toString());
+    }
+
     private Response handlePairing() {
         JSONObject o = new JSONObject();
         try {
@@ -1131,7 +1145,7 @@ public class WebServer extends NanoHTTPD {
         + ".wifi.sel{border-color:#5b5bd6;background:#1b1e2b}.wifi .nm{flex:1}.wifi .lk{font-size:12px;color:#9aa3b2}"
         + "</style></head><body>"
         + "<div class=\"top\"><div class=\"logo\">&#9635;</div>"
-        + "<div><div class=\"name\">R1-Y</div><div class=\"sub\" id=\"sub\">... &middot; v1.9.3</div></div>"
+        + "<div><div class=\"name\">R1-Y</div><div class=\"sub\" id=\"sub\">... &middot; v1.9.4</div></div>"
         + "<div class=\"ready\">&#9679; S&#7841;n s&#224;ng</div></div>"
         + "<div class=\"card\" id=\"card-setup\">"
         + "<h3>&#128225; C&#224;i &#273;&#7863;t WiFi cho loa</h3>"
@@ -1162,6 +1176,11 @@ public class WebServer extends NanoHTTPD {
         + "<option value=\"system\">&#272;&#432;&#7901;ng ra: H&#7879; th&#7889;ng (STREAM_SYSTEM) &#8212; m&#7863;c &#273;&#7883;nh cho loa R1</option>"
         + "<option value=\"music\">&#272;&#432;&#7901;ng ra: Nh&#7841;c (STREAM_MUSIC)</option>"
         + "<option value=\"ring\">&#272;&#432;&#7901;ng ra: Chu&#244;ng (STREAM_RING)</option></select>"
+        + "<h3 style=\"margin-top:18px\">&#128202; S&#7913;c kho&#7867; loa</h3>"
+        + "<div class=\"msg\" id=\"sysInfo\">&#272;ang &#273;&#7885;c...</div>"
+        + "<button class=\"btn\" onclick=\"sysLoad()\">&#128260; &#272;&#7885;c l&#7841;i</button>"
+        + "<button class=\"btn primary\" onclick=\"sysFree()\">&#9995; Gi&#7843;i ph&#243;ng loa (t&#7855;t app Phicomm &#273;ang gi&#7919; loa)</button>"
+        + "<div class=\"msg\" id=\"sysMsg\"></div>"
         + "<h3 style=\"margin-top:18px\">&#128264; Ki&#7875;m tra loa c&#243; ra ti&#7871;ng kh&#244;ng</h3>"
         + "<div class=\"msg\" id=\"sndMsg\">B&#7845;m n&#250;t b&#234;n d&#432;&#7899;i &#273;&#7875; loa ph&#225;t 1 ti&#7871;ng b&#237;p (kh&#244;ng c&#7847;n m&#7841;ng).</div>"
         + "<div class=\"row\"><button class=\"btn primary\" onclick=\"sndBeep()\">&#128266; Ph&#225;t th&#7917; ti&#7871;ng b&#237;p</button>"
@@ -1277,7 +1296,7 @@ public class WebServer extends NanoHTTPD {
         + "async function startAct(){var b=document.getElementById('actBox');b.textContent='\\u0110ang l\\u1ea5y m\\u00e3...';try{await fetch('/api/assistant',{method:'POST'});}catch(e){}setTimeout(loadAct,3000);}"
         + "setInterval(function(){if(document.getElementById('tab-troly').style.display!=='none'){loadAct();}},5000);"
         + "setInterval(function(){var a=document.getElementById('nowBox');if(a){plState();}},5000);"
-        + "setTimeout(loadDec,1200);"
+        + "setTimeout(loadDec,1200);setTimeout(sysLoad,1500);"
         + "async function diagPlaying(){var b=document.getElementById('diagBox');if(!b){return;}"
         + "b.textContent='\\u0110ang ki\\u1ec3m tra...';"
         + "var t='';try{var r=await fetch('/api/audio/playing');var j=await r.json();"
@@ -1384,6 +1403,19 @@ public class WebServer extends NanoHTTPD {
         + "async function sndVol(){var m=document.getElementById('sndMsg');"
         + "try{var r=await fetch('/api/audio/test?kind=volume',{method:'POST'});var j=await r.json();"
         + "m.textContent=j.message||'';}catch(e){m.textContent='L\u1ed7i: '+e.message;}sndStatus();}"
+        + "async function sysLoad(){var e=document.getElementById('sysInfo');if(!e){return;}"
+        + "try{var r=await fetch('/api/system');var j=await r.json();"
+        + "var t='RAM: '+(j.memUsedMb||'?')+'/'+(j.memTotalMb||'?')+' MB ('+(j.memUsedPct>=0?j.memUsedPct+'%':'?')+')';"
+        + "t+=' | CPU: '+(j.cpuPct>=0?j.cpuPct+'%':'?');"
+        + "t+='\\nLoa \\u0111ang c\\u00f3 ai ghi \\u00e2m thanh: '+(j.musicActive?'C\\u00d3':'kh\\u00f4ng');"
+        + "var n=j.rivalCount||0;"
+        + "t+='\\nApp Phicomm g\\u1ed1c c\\u00f2n ch\\u1ea1y: '+(n===0?'kh\\u00f4ng c\\u00f3 (t\\u1ed1t)':n);"
+        + "if(n>0&&j.rivals){for(var i=0;i<j.rivals.length;i++){t+='\\n  \\u2022 '+j.rivals[i].name+' (pid '+j.rivals[i].pid+')';}"
+        + "t+='\\n-> N\\u1ebfu loa im d\\u00f9 \\u0111ang ph\\u00e1t: b\\u1ea5m n\\u00fat \\u201cGi\\u1ea3i ph\\u00f3ng loa\\u201d b\\u00ean d\\u01b0\\u1edbi.';}"
+        + "e.style.whiteSpace='pre-wrap';e.textContent=t;}catch(e2){e.textContent='L\\u1ed7i: '+e2.message;}}"
+        + "async function sysFree(){var m=document.getElementById('sysMsg');m.textContent='\\u0110ang d\\u1eebng...';"
+        + "try{var r=await fetch('/api/system?action=free',{method:'POST'});var j=await r.json();"
+        + "m.style.whiteSpace='pre-wrap';m.textContent=j.message||j.error||'';}catch(e){m.textContent='L\\u1ed7i: '+e.message;}sysLoad();}"
         + "async function loadDec(){try{var r=await fetch('/api/settings');var j=await r.json();"
         + "var b=document.getElementById('decBtn');if(b){b.textContent='\\u2699 T\\u1ef1 gi\\u1ea3i m\\u00e3: '+(j.decode_audio?'B\\u1eacT':'T\\u1eaeT');}}catch(e){}}"
         + "async function toggleDecode(){var b=document.getElementById('decBtn');var m=document.getElementById('decMsg');"

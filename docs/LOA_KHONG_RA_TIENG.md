@@ -109,3 +109,36 @@ Ba đường ra này là toàn bộ những gì Android 5.1 trên R1 có.
 Nếu **nhạc phát bình thường** mà bấm nút trên loa không nói chuyện được với trợ
 lý, đó là một chuỗi lỗi khác (giao thức + codec Opus + phím chưa được nối). Xem
 riêng: `docs/TRO_LY_KHONG_NOI.md`.
+
+## v1.9.4 — app gốc Phicomm có thể đang giữ loa (đọc từ app cộng đồng)
+
+Mổ app **"Loa R1 Smart Control"** (`vn.r1.smartcontrol`, v2.0.0) mà cộng đồng dùng,
+thấy nó đọc thẳng `/proc/meminfo` + `/proc/stat` để hiện RAM/CPU trên điện thoại và
+có nút khởi động lại loa. Nghĩa là **ROM R1 cho app thường đọc mấy file này** —
+không cần root. R1-Y nay làm theo, và dùng nó để trả lời câu hay gặp:
+
+> "Web báo đang phát, vạch thời gian chạy, mà loa im."
+
+Rất nhiều ca như vậy **không phải lỗi codec/link** mà là **app gốc của loa
+(`com.phicomm.speaker.device` / `...player`) vẫn đang mở card âm thanh**. Android 5.1
+không có cơ chế "ai xin trước thì được" — hai bên cùng ghi thì một bên im.
+
+### Cách tự kiểm tra (tab Nhạc → 💻 Sức khoẻ loa)
+```
+RAM: 412/987 MB (41%) | CPU: 23%
+Loa đang có ai ghi âm thanh: CÓ
+App Phicomm gốc còn chạy: 2
+  • com.phicomm.speaker.device (pid 812)
+  • com.phicomm.speaker.player (pid 905)
+-> Nếu loa im dù đang phát: bấm nút "Giải phóng loa".
+```
+Nút **✋ Giải phóng loa** gọi `killBackgroundProcesses` cho các app đó (không cần
+root). ROM chặn thì nút nói rõ "còn N tiến trình không dừng được" → cách chắc chắn
+nhất là **rút điện loa rồi cắm lại**.
+
+Cùng dữ liệu đó ở dòng lệnh:
+```
+python3 tools/r1y.py health --ip 192.168.2.20
+python3 tools/r1y.py health --ip 192.168.2.20 --free
+```
+API: `GET /api/system`, `POST /api/system?action=free`.

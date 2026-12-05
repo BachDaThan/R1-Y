@@ -1526,7 +1526,7 @@ def has_internet(timeout=4):
 
 
 TOOL_URL = "https://raw.githubusercontent.com/%s/main/tools/r1y.py" % REPO
-TOOL_VERSION = "1.9.3"
+TOOL_VERSION = "1.9.4"
 
 
 def tool_is_outdated():
@@ -2074,6 +2074,41 @@ def flow_audio(args):
                     warn("Không phát được: %s" % r.get("error"))
             except Exception as e:
                 warn("Lỗi thử phát: %s" % e)
+
+
+def flow_health(args):
+    """
+    Sức khoẻ loa: RAM/CPU + app Phicomm gốc còn giữ card âm thanh không.
+
+    Vì sao cần: ca "báo đang phát mà im" rất hay KHÔNG phải lỗi codec/link, mà là
+    app gốc của loa (Unisound / trình phát Phicomm) vẫn đang mở card âm thanh.
+    Nhìn thấy tiến trình đó thì biết ngay phải tắt nó, khỏi mò link.
+    """
+    banner()
+    ip = args.ip or scan_for_loa_ip() or ask("IP loa", "")
+    if not ip:
+        die("Chưa có IP loa. Ví dụ: python3 tools/r1y.py health --ip 192.168.2.20")
+    base = "http://%s:%d" % (ip, WEB_PORT)
+    title("Sức khoẻ loa — %s" % ip)
+
+    j = http_json(base + "/api/system", timeout=20)
+    info("RAM: %s/%s MB (%s%%) | CPU: %s%%" % (
+        j.get("memUsedMb"), j.get("memTotalMb"), j.get("memUsedPct"), j.get("cpuPct")))
+    music = j.get("musicActive")
+    info("Loa đang có ai ghi âm thanh: %s" % ("CÓ" if music else "không"))
+    rivals = j.get("rivals") or []
+    if not rivals:
+        ok("Không có app Phicomm gốc nào đang chạy — loa không bị giành.")
+    else:
+        warn("Còn %d tiến trình Phicomm đang chạy (có thể giữ loa):" % len(rivals))
+        for r in rivals:
+            print("     • %s (pid %s)" % (r.get("name"), r.get("pid")))
+        if args.free or confirm("Dừng các tiến trình đó để lấy lại loa?", True):
+            res = http_post_json(base + "/api/system?action=free", {}, timeout=30)
+            info(res.get("message") or res.get("error") or "?")
+    if not args.free:
+        print()
+        info("Nếu loa im dù đang phát: python3 tools/r1y.py health --ip %s --free" % ip)
 
 
 def flow_why_silent(args):
@@ -2688,6 +2723,7 @@ def _menu_once():
         ("5c", "Điều khiển nhạc — tạm dừng / phát tiếp / ngưng / lặp lại"),
         ("5d", "Trợ lý AI — nói chuyện, soi giao thức, dò mã phím nút trên loa"),
         ("5e", "Vì sao loa im — soi link / giải mã / đường ra"),
+        ("5f", "Sức khoẻ loa — RAM/CPU, app gốc đang giữ loa?"),
         ("6", "Cấu hình WiFi nhà cho loa (quét + nối)"),
         ("7", "Bật phát WiFi (hotspot) từ loa để điện thoại kết nối"),
         ("8", "Gỡ cài đặt / khôi phục app gốc"),
@@ -2710,6 +2746,10 @@ def _menu_once():
 
     if choice == "5e":
         flow_why_silent(argparse.Namespace(ip=None))
+        return
+
+    if choice == "5f":
+        flow_health(argparse.Namespace(ip=None, free=False))
         return
 
     if choice == "5b":
@@ -2768,7 +2808,7 @@ def main():
     ap.add_argument("command", nargs="?", default="menu",
                     choices=["install", "update", "status", "config", "uninstall",
                              "hotspot", "wifi", "webinstall", "adbwifi", "audio",
-                             "player", "voice", "silent", "menu"],
+                             "player", "voice", "silent", "health", "menu"],
                     help="Việc cần làm (bỏ trống = mở menu)")
     ap.add_argument("--ip", help="IP loa trong WiFi, ví dụ 192.168.2.20")
     ap.add_argument("--apk", help="Dùng file APK chỉ định thay vì tải GitHub")
@@ -2803,6 +2843,8 @@ def main():
                          "(voice) talk/abort/text/key — làm 1 việc rồi thoát")
     ap.add_argument("--text", help="(voice --action text) câu cần gửi cho trợ lý")
     ap.add_argument("--code", type=int, help="(voice --action key) mã phím cần giả lập, vd 66")
+    ap.add_argument("--free", dest="free", action="store_true",
+                    help="(health) dừng các app Phicomm gốc đang giữ loa, không hỏi lại")
     ap.add_argument("--no-sound-test", dest="no_sound_test", action="store_true",
                     help="(audio) chỉ kiểm tra âm lượng/mic, không thử phát nhạc")
     ap.add_argument("--adb", help="Đường dẫn adb nếu không có trong PATH")
@@ -2845,6 +2887,9 @@ def main():
             flow_audio(args)
         elif cmd == "silent":
             flow_why_silent(argparse.Namespace(ip=getattr(args, "ip", None)))
+        elif cmd == "health":
+            flow_health(argparse.Namespace(ip=getattr(args, "ip", None),
+                                           free=getattr(args, "free", False)))
         elif cmd == "voice":
             flow_voice(argparse.Namespace(
                 ip=getattr(args, "ip", None), action=getattr(args, "action", None),
